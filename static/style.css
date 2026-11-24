@@ -158,6 +158,12 @@ ul.events li {
   display: flex;
   gap: .6rem;
 }
+.small-link { color: var(--accent-color); text-decoration: none; }
+.small-link:hover { text-decoration: underline; }
+.display-grid { display: flex; flex-wrap: wrap; gap: .6rem; }
+.display-card { background: var(--card-title-bg-color); border: 2px solid var(--accent-color); border-radius: 8px; padding: .5rem .7rem; min-width: 9rem; flex: 1 1 10rem; max-width: 16rem; }
+.display-name { font-size: .78rem; color: var(--mut); margin-bottom: .2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.display-value { font-size: 1.4rem; font-weight: 700; color: var(--card-title-color); }
 ul.events li:last-child { border-bottom: none; }
 .lv { flex: 0 0 5.5rem; text-align: right; color: var(--mut); }
 .lv.telegram { color: #63d2ff; }

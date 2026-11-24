@@ -5,10 +5,14 @@ import queue
 
 from flask import Flask, jsonify, request, send_from_directory
 
+from . import adafruit_push
 from . import config
+from . import influx_push
+from . import layerbase_push
 from . import localdb
 from . import mariadb_log
 from . import telegram
+from . import thingspeak_push
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +54,7 @@ def create_app(store, poller, events, discovery=None, notifier=None):
             entry = dict(b)
             entry["status"] = dict(poller.status.get(b["id"], {}))
             entry["panels"] = list(poller.panels.get(b["id"], []))
+            entry["values"] = dict(poller.values.get(b["id"], {}))
             entry["direct_cloud"] = bool(poller.status.get(b["id"], {}).get("direct_cloud"))
             boards.append(entry)
         return jsonify({
@@ -59,7 +64,7 @@ def create_app(store, poller, events, discovery=None, notifier=None):
             "boards": boards,
             "discovered": sorted(discovery.discovered.values(), key=lambda d: d["mac"]) if discovery else [],
             "rules": store.rules(),
-            "events": events.as_list(100),
+            "events": events.as_list(20),
         })
 
     @app.post("/api/discovery/adopt")
@@ -222,7 +227,65 @@ def create_app(store, poller, events, discovery=None, notifier=None):
         maria_ok = _mariadb_configured(settings)
         sqlite_ok = localdb.db_exists(db_path)
 
-        # Destination: explicit backend, else default local store.
+        def store_local_fallback(reason=""):
+            # try configured local stores as fallback
+            if maria_ok:
+                try:
+                    rows, table = mariadb_log.store_csv(table_base, csv_text, _mariadb_cfg(settings))
+                    msg = "%s: stored %d row(s) in MariaDB %s (%s)" % (device_name, rows, table, file_name or "csv")
+                    if reason:
+                        msg += " [%s]" % reason
+                    events.add("info", msg)
+                    return "SUCCESS...", 200
+                except Exception as e:
+                    log.exception("MariaDB fallback store failed")
+            if sqlite_ok or (not maria_ok and not sqlite_ok):
+                try:
+                    rows, table = localdb.store_csv(table_base, csv_text, db_path)
+                    msg = "%s: stored %d row(s) in SQLite %s (%s)" % (device_name, rows, table, file_name or "csv")
+                    if reason:
+                        msg += " [%s]" % reason
+                    events.add("info", msg)
+                    return "ok", 200
+                except Exception as e:
+                    log.exception("SQLite fallback store failed")
+            events.add("info", "%s: log received but no local DB/backend configured" % device_name)
+            return "ok", 200
+
+        # Explicit cloud/database backends (push-based, like local DB).
+        if backend == "influx" and board:
+            try:
+                ok, detail = influx_push.send_csv(board, table_base, csv_text)
+                if ok is None:
+                    events.add("info", "%s: influx skipped (%s), storing locally" % (device_name, detail))
+                    return store_local_fallback("influx skipped")
+                if ok:
+                    events.add("influx", "%s: %s (%s)" % (device_name, detail, file_name or "csv"))
+                    return "ok", 200
+                events.add("error", "%s: influx %s" % (device_name, detail))
+                return "store failed", 500
+            except Exception as e:
+                log.exception("influx push failed")
+                events.add("error", "%s: influx push failed (%s)" % (device_name, e))
+                return "store failed", 500
+
+        if backend == "layerbase" and board:
+            try:
+                ok, detail = layerbase_push.send_csv(board, table_base, csv_text)
+                if ok is None:
+                    events.add("info", "%s: layerbase skipped (%s), storing locally" % (device_name, detail))
+                    return store_local_fallback("layerbase skipped")
+                if ok:
+                    events.add("info", "%s: layerbase %s (%s)" % (device_name, detail, file_name or "csv"))
+                    return "ok", 200
+                events.add("error", "%s: layerbase %s" % (device_name, detail))
+                return "store failed", 500
+            except Exception as e:
+                log.exception("layerbase push failed")
+                events.add("error", "%s: layerbase push failed (%s)" % (device_name, e))
+                return "store failed", 500
+
+        # Local/database destinations (and default behavior).
         use_mariadb = False
         use_sqlite = False
         if backend == "mariadb":
@@ -234,13 +297,37 @@ def create_app(store, poller, events, discovery=None, notifier=None):
                 use_mariadb = True
             elif sqlite_ok:
                 use_sqlite = True
-        else:
-            # Cloud backend configured: CSV push forwarding not implemented;
-            # fall back to a configured local store to avoid data loss.
-            if maria_ok:
-                use_mariadb = True
-            elif sqlite_ok:
-                use_sqlite = True
+        if backend == "thingspeak" and board:
+            try:
+                ok, detail = thingspeak_push.send_csv(board, table_base, csv_text)
+                if ok is None:
+                    events.add("info", "%s: thingspeak skipped (%s), storing locally" % (device_name, detail))
+                    return store_local_fallback("thingspeak skipped")
+                if ok:
+                    events.add("thingspeak", "%s: %s (%s)" % (device_name, detail, file_name or "csv"))
+                    return "ok", 200
+                events.add("error", "%s: thingspeak %s" % (device_name, detail))
+                return "store failed", 500
+            except Exception as e:
+                log.exception("thingspeak push failed")
+                events.add("error", "%s: thingspeak push failed (%s)" % (device_name, e))
+                return "store failed", 500
+
+        if backend == "adafruit" and board:
+            try:
+                ok, detail = adafruit_push.send_csv(board, table_base, csv_text)
+                if ok is None:
+                    events.add("info", "%s: adafruit skipped (%s), storing locally" % (device_name, detail))
+                    return store_local_fallback("adafruit skipped")
+                if ok:
+                    events.add("adafruit", "%s: %s (%s)" % (device_name, detail, file_name or "csv"))
+                    return "ok", 200
+                events.add("error", "%s: adafruit %s" % (device_name, detail))
+                return "store failed", 500
+            except Exception as e:
+                log.exception("adafruit push failed")
+                events.add("error", "%s: adafruit push failed (%s)" % (device_name, e))
+                return "store failed", 500
 
         if use_mariadb:
             try:

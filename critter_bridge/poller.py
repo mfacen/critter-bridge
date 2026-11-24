@@ -123,6 +123,18 @@ class Poller:
             finally:
                 self._queue.task_done()
 
+    @staticmethod
+    def _logged_values(values, meta):
+        logged = {m.get("id") for m in (meta or []) if m.get("logs")}
+        if not logged:
+            return {}
+        out = {}
+        for k, v in (values or {}).items():
+            base = k.split(".", 1)[0]
+            if base in logged:
+                out[k] = v
+        return out
+
     def _process(self, board, device, values, meta):
         name = board.get("name") or device or board["id"]
 
@@ -130,15 +142,9 @@ class Poller:
         # bridge stays read-only for them (no double writes, no rules).
         if self.status.get(board["id"], {}).get("direct_cloud"):
             return
-        ok, detail = backends.forward(board, values)
-        if ok is not None:  # None = not configured / deferred, stay quiet
-            backend = board.get("backend") or "cloud"
-            if ok:
-                if self._throttle((backend, board["id"]), TS_OK_REPEAT_S):
-                    self.events.add(backend, "%s: %s" % (name, detail))
-            else:
-                self.events.add("error", "%s: %s %s" % (name, backend, detail))
 
+        # Cloud/database backends are fed by board logger CSV pushes (push-based),
+        # same as local SQLite/MariaDB. Polling remains for status/panels/rules.
         self.engine.process(board, values, meta, device)
 
     def _throttle(self, key, min_gap_s):

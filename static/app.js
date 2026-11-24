@@ -2,6 +2,7 @@
 
 let STATE = null;
 let boardSig = "";
+let eventsExpanded = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,6 +74,7 @@ function render() {
   renderDiscovered();
   renderRuleFormSelects();
   if (!document.querySelector("#rule-list :focus")) renderRules();
+  renderDisplays();
   renderEvents();
 }
 
@@ -290,6 +292,9 @@ async function onBoardAction(e) {
     } else if (act === "bdel") {
       if (!confirm("Delete this board and its rules?")) return;
       await api("DELETE", "/api/boards/" + id);
+      card.remove();
+      if (STATE && STATE.boards) STATE.boards = STATE.boards.filter((x) => x.id !== id);
+      renderDisplays();
       toast("Board removed");
     } else if (act === "tsmap") {
       const pid = card.querySelector(".ts-panel").value;
@@ -417,12 +422,41 @@ function renderRules() {
   }
 }
 
+/* ---------- live displays ---------- */
+
+function renderDisplays() {
+  const list = $("display-list");
+  if (!list) return;
+  const cards = [];
+  for (const b of (STATE.boards || [])) {
+    const vals = b.values || {};
+    for (const p of (b.panels || [])) {
+      if (!p.display) continue;
+      let v = vals[p.id];
+      if (v === undefined || v === null) v = vals[p.id + "."];
+      let vtxt = (v === undefined || v === null) ? "—" : String(v);
+      if (typeof v === "number") vtxt = Number.isInteger(v) ? String(v) : v.toFixed(2);
+      const label = (b.name || b.host || "board") + " · " + (p.name || p.id);
+      cards.push(`<div class="display-card"><div class="display-name">${esc(label)}</div><div class="display-value">${esc(vtxt)}</div></div>`);
+    }
+  }
+  list.innerHTML = cards.length ? cards.join("") : `<div class="mut">No panels with Display enabled.</div>`;
+}
+
 /* ---------- events ---------- */
 
 function renderEvents() {
-  $("events").innerHTML = (STATE.events || []).map((ev) =>
+  const evs = STATE.events || [];
+  const toggle = $("events-toggle");
+  const shown = eventsExpanded ? evs : evs.slice(0, 5);
+  if (toggle) {
+    toggle.textContent = eventsExpanded ? "Show less" : "Show all";
+    toggle.style.display = evs.length > 5 ? "" : "none";
+  }
+  $("events").innerHTML = shown.map((ev) =>
     `<li><span class="lv lv-${esc(ev.level)}">${esc(ev.level)}</span>` +
-    `<span>${esc(ev.msg)}</span><time class="mut">${fmtAge(ev.ts)}</time></li>`).join("");
+    `<span>${esc(ev.msg)}</span><time class="mut">${fmtAge(ev.ts)}</time></li>`).join("") ||
+    `<li><span class="mut">No events yet.</span></li>`;
 }
 
 /* ---------- forms ---------- */
@@ -490,6 +524,11 @@ $("rule-form").addEventListener("submit", async (e) => {
 });
 
 $("rule-board").addEventListener("change", refreshRulePanels);
+$("events-toggle").addEventListener("click", (e) => {
+  e.preventDefault();
+  eventsExpanded = !eventsExpanded;
+  renderEvents();
+});
 
 load();
 setInterval(load, 4000);

@@ -71,6 +71,8 @@ def extract_values(dash):
             "name": p.get("name") or pid,
             "type": ptype,
             "unit": "",
+            "logs": bool(p.get("logs")),
+            "display": bool(p.get("display")),
             "values": list((p.get("values") or {}).keys()) if isinstance(p.get("values"), dict) else [],
         })
     return values, meta

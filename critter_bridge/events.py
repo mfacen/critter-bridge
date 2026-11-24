@@ -7,7 +7,7 @@ class Events:
 
     LEVEL_ORDER = ("error", "telegram", "thingspeak", "rule", "poll", "info")
 
-    def __init__(self, cap=200):
+    def __init__(self, cap=20):
         self._cap = cap
         self._lock = threading.Lock()
         self._items = []
