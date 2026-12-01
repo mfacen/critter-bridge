@@ -26,7 +26,7 @@ def _client(credentials_json):
     try:
         import gspread
         from google.oauth2.service_account import Credentials
-    except Exception as e:
+    except ImportError as e:
         raise RuntimeError("gspread/google-auth not installed: %s" % e)
     info = json.loads(credentials_json)
     creds = Credentials.from_service_account_info(info, scopes=_SCOPES)
