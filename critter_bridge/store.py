@@ -6,7 +6,7 @@ import uuid
 
 log = logging.getLogger(__name__)
 
-VALID_BACKENDS = ("thingspeak", "adafruit", "influx", "layerbase", "local", "mariadb")
+VALID_BACKENDS = ("thingspeak", "adafruit", "influx", "layerbase", "local", "mariadb", "gsheets")
 _BACKEND_STRKEYS = {
     "thingspeak": ("write_key",),
     "adafruit": ("username", "key"),
@@ -14,6 +14,7 @@ _BACKEND_STRKEYS = {
     "layerbase": ("host", "port", "user", "password", "dbname", "table", "api_url", "api_key"),
     "local": (),
     "mariadb": (),
+    "gsheets": ("spreadsheet_id", "sheet", "credentials_json"),
 }
 _BACKEND_MAPKEY = {
     "thingspeak": "fields",

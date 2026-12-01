@@ -88,6 +88,7 @@ const BACKENDS = [
   { id: "adafruit", label: "Adafruit IO" },
   { id: "influx", label: "InfluxDB Cloud" },
   { id: "layerbase", label: "Layerbase (PostgreSQL)" },
+  { id: "gsheets", label: "Google Sheets" },
 ];
 
 function panelOptions(panels) {
@@ -97,7 +98,7 @@ function panelOptions(panels) {
 
 function renderBoards() {
   const list = $("board-list");
-  const editSels = [".bname", ".bhost", ".bint", ".bb", ".tskey", ".ts-panel", ".ts-field", ".aio-user", ".aio-key", ".aio-panel", ".aio-feed", ".i-url", ".i-org", ".i-bk", ".i-token", ".i-meas", ".lb-api-url", ".lb-api-key", ".lb-table"];
+  const editSels = [".bname", ".bhost", ".bint", ".bb", ".tskey", ".ts-panel", ".ts-field", ".aio-user", ".aio-key", ".aio-panel", ".aio-feed", ".i-url", ".i-org", ".i-bk", ".i-token", ".i-meas", ".lb-api-url", ".lb-api-key", ".lb-table", ".gs-sid", ".gs-sheet", ".gs-creds"];
   // Preserve unsaved edits across periodic refreshes (e.g. while pasting credentials).
   const drafts = {};
   for (const old of list.querySelectorAll(".card[data-id]")) {
@@ -221,6 +222,16 @@ function renderBoards() {
           <span class="mut">Layerbase HTTP query API (HTTPS). All numeric panels batched per poll; table auto-created (device, panel, value, ts).</span>
         </div>
       </div>
+      <div class="cfg cfg-gsheets">
+        <div class="row">
+          <input class="gs-sid" value="${esc(cfg.spreadsheet_id || "")}" placeholder="Spreadsheet ID or URL" style="min-width:22rem">
+          <input class="gs-sheet" value="${esc(cfg.sheet || "")}" placeholder="Sheet/tab name (default: logger file name)" style="max-width:18rem">
+        </div>
+        <div class="row">
+          <textarea class="gs-creds" placeholder='Service account JSON (paste full JSON)'>${esc(cfg.credentials_json || "")}</textarea>
+          <span class="mut">Needs gspread+google-auth installed. Appends CSV rows to the sheet.</span>
+        </div>
+      </div>
       <div class="cfg cfg-local">
         <div class="row">
           <span class="mut">Local SQLite logging: board logger CSV uploads are stored in the configured SQLite DB (Settings → Local SQLite DB path), one wide table per logger file name (filename without extension, ts + panel columns). If no cloud backend is selected and the DB exists, uploads default to local storage.</span>
@@ -251,7 +262,7 @@ function renderBoards() {
 }
 
 function showCfg(card, backend) {
-  for (const b of ["thingspeak", "adafruit", "influx", "layerbase", "local", "mariadb"]) {
+  for (const b of ["thingspeak", "adafruit", "influx", "layerbase", "local", "mariadb", "gsheets"]) {
     const el = card.querySelector(".cfg-" + b);
     if (el) el.classList.toggle("on", b === backend);
   }
@@ -282,6 +293,10 @@ async function onBoardAction(e) {
         cfg.api_url = card.querySelector(".lb-api-url").value;
         cfg.api_key = card.querySelector(".lb-api-key").value;
         cfg.table = card.querySelector(".lb-table").value || "panel_values";
+      } else if (backend === "gsheets") {
+        cfg.spreadsheet_id = card.querySelector(".gs-sid").value;
+        cfg.sheet = card.querySelector(".gs-sheet").value;
+        cfg.credentials_json = card.querySelector(".gs-creds").value;
       } else if (backend === "local") {
         // no per-board config; uses global local_db_path
       } else if (backend === "mariadb") {

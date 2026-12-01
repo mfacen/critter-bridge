@@ -7,6 +7,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 from . import adafruit_push
 from . import config
+from . import gsheets_push
 from . import influx_push
 from . import layerbase_push
 from . import localdb
@@ -327,6 +328,22 @@ def create_app(store, poller, events, discovery=None, notifier=None):
             except Exception as e:
                 log.exception("adafruit push failed")
                 events.add("error", "%s: adafruit push failed (%s)" % (device_name, e))
+                return "store failed", 500
+
+        if backend == "gsheets" and board:
+            try:
+                ok, detail = gsheets_push.send_csv(board, table_base, csv_text)
+                if ok is None:
+                    events.add("info", "%s: gsheets skipped (%s), storing locally" % (device_name, detail))
+                    return store_local_fallback("gsheets skipped")
+                if ok:
+                    events.add("gsheets", "%s: %s (%s)" % (device_name, detail, file_name or "csv"))
+                    return "ok", 200
+                events.add("error", "%s: gsheets %s" % (device_name, detail))
+                return "store failed", 500
+            except Exception as e:
+                log.exception("gsheets push failed")
+                events.add("error", "%s: gsheets push failed (%s)" % (device_name, e))
                 return "store failed", 500
 
         if use_mariadb:

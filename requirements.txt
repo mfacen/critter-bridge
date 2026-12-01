@@ -2,3 +2,5 @@ Flask>=2.0
 requests>=2.31
 psycopg2-binary>=2.9
 PyMySQL>=1.1
+gspread>=5.0.0
+google-auth>=2.0.0
