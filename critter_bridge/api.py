@@ -9,6 +9,7 @@ from . import adafruit_push
 from . import config
 from . import gsheets_push
 from . import influx_push
+from . import ir_decode
 from . import layerbase_push
 from . import localdb
 from . import mariadb_log
@@ -368,6 +369,28 @@ def create_app(store, poller, events, discovery=None, notifier=None):
 
         events.add("info", "%s: log received but no local DB/backend configured" % device_name)
         return "ok", 200
+
+    # ---- IR decode ----
+
+    @app.route("/api/ir/decode", methods=["GET", "POST", "OPTIONS"])
+    def ir_decode_route():
+        if request.method == "OPTIONS":
+            resp = app.make_default_options_response()
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+            return resp
+        raw = request.args.get("raw", "")
+        if not raw:
+            data = request.get_json(silent=True) or {}
+            raw = str(data.get("raw") or data.get("code") or "")
+        if not raw:
+            r = jsonify({"ok": False, "error": "raw required"})
+            r.headers["Access-Control-Allow-Origin"] = "*"
+            return r, 400
+        result = ir_decode.decode_slot_code(raw)
+        r = jsonify(result)
+        r.headers["Access-Control-Allow-Origin"] = "*"
+        return r
 
     # ---- diagnostics ----
 
