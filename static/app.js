@@ -145,7 +145,7 @@ function renderBoards() {
         <span class="dot ${dot}"></span>
         <b>${esc(b.name || b.host)}</b>
         ${b.direct_cloud ? '<span class="mut" title="ESP32 direct cloud mode (board handles its own push)">· direct</span>' : ""}
-        <span class="mut">${esc(b.host)} · seen ${fmtAge(st.last_seen)}</span> ${err}
+        <span class="mut">${esc(b.host)}${panels.length ? ' · ' + esc(panels.map(p => p.name || p.id).join(', ')) : ''} · seen ${fmtAge(st.last_seen)}</span> ${err}
         <span class="spacer"></span>
         <button data-act="bdel">Delete</button>
       </div>
